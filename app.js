@@ -532,10 +532,11 @@ function drawPlaque() {
 // "One cloud" is the original globe; "By list" gives each list its own sun (its colour, "Crossing · 13") with that list's
 // reminders as planets on their own rings. The two layouts blend (lb 0 -> 1) so the planets fly between them.
 let byList = store.get('deep-lists', false), lb = byList ? 1 : 0, dsW = 0;
-const SYS_Y = 14;   // height of the middle row of solar systems
+const SYS_Y = 14;
+const SUN_COL = 0xfff0c2;   // every list's sun: warm white-gold, unlike any list colour   // height of the middle row of solar systems
 const systems = [];
 function buildSystems() {
-  systems.forEach((y) => { scene.remove(y.sun); scene.remove(y.lab); y.sun.geometry.dispose(); y.sun.material.dispose(); y.lab.material.dispose(); y.tx.t.dispose(); });
+  systems.forEach((y) => { scene.remove(y.sun); scene.remove(y.lab); y.sun.geometry.dispose(); y.sun.material.dispose(); y.halo.geometry.dispose(); y.halo.material.dispose(); y.lab.material.dispose(); y.tx.t.dispose(); });
   systems.length = 0;
   const groups = {}; sats.forEach((o) => { (groups[o.t.list] = groups[o.t.list] || []).push(o); });
   const all = Object.keys(groups).map((k) => { const n = groups[k].length, R = 1.4 + Math.sqrt(n) * 1.35, cols = n > 6 ? 2 : 1; return { list: k, os: groups[k], n, R, cols, rows: Math.ceil(n / cols), w: Math.max(2 * R, R + 2.2 + cols * 4.4) + 2.5 }; })
@@ -547,7 +548,11 @@ function buildSystems() {
   let sd3 = 23; const r3 = () => (sd3 = (sd3 * 16807) % 2147483647) / 2147483647;
   all.forEach((y) => {
     y.sunR = 0.45 + Math.sqrt(y.n) * 0.16;
-    y.sun = new THREE.Mesh(new THREE.SphereGeometry(y.sunR, 28, 20), basic(lcol(y.list), { transparent: true })); y.sun.position.copy(y.c); scene.add(y.sun);
+    // The sun is a warm white-gold (David, 2026-12-01: "a different color than the ones that orbit it"); a faint halo in the
+    // list's colour keeps it tied to its planets.
+    y.sun = new THREE.Mesh(new THREE.SphereGeometry(y.sunR, 28, 20), basic(SUN_COL, { transparent: true })); y.sun.position.copy(y.c); scene.add(y.sun);
+    y.halo = new THREE.Mesh(new THREE.SphereGeometry(y.sunR * 1.45, 28, 20), basic(lcol(y.list), { transparent: true, opacity: 0, depthWrite: false, side: THREE.BackSide }));
+    y.sun.add(y.halo);
     y.tx = ctex(512, 96, 2);
     y.lab = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.68), basic(0xffffff, { map: y.tx.t, transparent: true, depthWrite: false })); y.lab.scale.setScalar(2); scene.add(y.lab);
     y.sun.userData = { bi: 6, list: y.list, n: y.n }; y.lab.userData = y.sun.userData;
@@ -1132,7 +1137,7 @@ function loop() {
     }
   });
   systems.forEach((y) => {
-    const v = eL > 0.01; y.sun.visible = v; y.lab.visible = v; y.sun.material.opacity = eL; y.lab.material.opacity = eL;
+    const v = eL > 0.01; y.sun.visible = v; y.lab.visible = v; y.sun.material.opacity = eL; y.halo.material.opacity = eL * 0.35; y.lab.material.opacity = eL;
     if (v) { y.lab.quaternion.copy(camera.quaternion); y.lab.position.copy(y.c); y.lab.position.y += y.sunR + 1.4 + e * ((y.rows - 1) / 2 * 0.8 + 0.4); }
   });
   dust.rotation.y = Math.sin(T * 0.05) * 0.08; dust.position.y = Math.sin(T * 0.21) * 0.3;
