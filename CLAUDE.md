@@ -113,4 +113,10 @@ Live: https://www.davyrockett.com/launch-control/ See README.md.
   window. Planets fly between the two (`lb` blend). Spread lays each system out as labelled columns (two for lists over 6).
   Clicking a sun (or a list heading in the panel) zooms in on that system (`zoomSys`) and shows its planets' names;
   "All lists" flies back out. Saved as `lc.deep-lists`.
-- localStorage keys start with `lc.` (`data`, `pending`, `theme`, `sync-token`).
+- **Today's schedule** (David, 2026-12-01: "incorporate my calendar for today's schedule"): a second screen on the back wall left
+  of the big one (`SCH`, `drawSched`, redrawn every 20 s) and a panel view (`showSched`, `cur === 8`, also the first row of the
+  overview and a stop on Next station). Events come from Rundown's PUBLIC `rundown-data/data.json` (raw.githubusercontent, no key;
+  Rundown's job refreshes it hourly) rather than the Mac: the Mac's Calendar app doesn't have the imported RJ calendar, and this
+  works with the Mac off. Colours match Rundown's `CAL_COLORS`. Titles starting "Cancelled" are struck through and don't count as
+  next. RJ sessions need Rundown's `CAL_RJ` secret (missing as of 2026-12-01, so RJ events didn't show yet). Saved as `lc.cal`.
+- localStorage keys start with `lc.` (`data`, `pending`, `theme`, `sync-token`, `cal`).

@@ -6,6 +6,9 @@ Your Apple Reminders as a 3D launch control room. Live at **https://www.davyrock
   Reminders with no date orbit the hologram in the middle (**Deep space**): Freeze stops them, Spread fans them out with names.
 - The **big screen** counts down to your next deadline. Click it to face it; its timeline, "Next launch" line and radar
   blips open the matching station.
+- **Today's schedule** is the screen left of the big one (and the first row of the list): today's calendar events, with
+  what's on now and what's next. It reads the calendars Rundown collects every hour (Personal, gigs, David & RaeLynn,
+  and Resounding Joy once its calendar link is added to Rundown), so it works even when the Mac is off.
 - **Walk** lets you wander the room (W A S D or arrows on a Mac, the arrow pad on a phone). **Launch** fires the rocket.
 - **Done** ticks a reminder off. You get a few seconds to Undo; then your Mac ticks it off in Reminders, usually within a minute.
 

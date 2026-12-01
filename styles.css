@@ -89,6 +89,14 @@ button { font: inherit; color: inherit; }
 .grp { margin-top: 12px; font-weight: 700; }
 button.grp { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 2px 0; font: inherit; font-weight: 700; cursor: pointer; }
 button.grp::after { content: ' ›'; opacity: 0.6; }
+.ev .tm { width: 72px; flex-shrink: 0; color: var(--sec); font-size: 13px; line-height: 1.35; }
+.ev .tm span { color: var(--mu); }
+.ev .ti { font-weight: 700; }
+.ev .tag { margin-left: 8px; color: #5dcaa5; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.ev.past { opacity: 0.5; }
+.ev.off .ti { text-decoration: line-through; }
+.st.sched { margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.p-note { color: var(--mu); font-size: 12px; margin-top: 14px; }
 .clear { color: #1baf7a; padding: 6px 0; font-weight: 700; }
 .note { color: var(--sec); font-size: 13px; padding: 6px 0; }
 .deep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 0 12px; border-top: 1px solid var(--line); }

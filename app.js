@@ -773,6 +773,121 @@ function bigRegion(uv) {
   return null;
 }
 
+// ---------- today's schedule (David, 2026-12-01: "incorporate my calendar for today's schedule") ----------
+// A second screen on the back wall, left of the big one, plus a schedule view in the panel. The events come from
+// Rundown's public calendar file (rundown-data/data.json, refreshed every hour by Rundown's GitHub job): Personal,
+// Davy Rockett gigs, David & RaeLynn, and Resounding Joy once its link is set there. No key needed to read it.
+const CAL_URL = 'https://raw.githubusercontent.com/davyrockett/rundown-data/main/data.json';
+const CAL_COL = { personal: '#4A7FC1', rj: '#3E9B5E', gigs: '#E27039', us: '#B4589A' };   // same colours as Rundown
+const SCH_COL = '#5dcaa5';
+let cal = store.get('cal', null);   // { events, calendars, at }
+async function loadCal() {
+  try {
+    const r = await fetch(CAL_URL, { cache: 'no-store' }); if (!r.ok) return;
+    const j = await r.json();
+    cal = { events: Array.isArray(j.events) ? j.events : [], calendars: j.calendars || {}, at: Date.now() }; store.set('cal', cal);
+    drawSched(); if (!bigFocus) { if (cur === 8) showSched(true); else if (cur === -1) showOverview(); }
+  } catch (e) { /* offline: keep the last copy */ }
+}
+const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const hm = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const inMin = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? 'in ' + m + ' min' : 'in ' + Math.floor(m / 60) + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
+function todayEvents() {
+  if (!cal) return [];
+  const t = ymd(new Date()), d0 = day0(), d1 = addD(1), now = Date.now();
+  return cal.events.filter((e) => e && e.start && (e.allDay ? e.start.slice(0, 10) <= t && (e.end || e.start).slice(0, 10) >= t
+    : parse(e.start) < d1 && parse(e.end || e.start) > d0))
+    .map((e) => {
+      const ev = { ...e, col: CAL_COL[e.cal] || '#9085e9', calName: (cal.calendars && cal.calendars[e.cal]) || '', off: /^cancel/i.test(e.title || '') };
+      if (!e.allDay) { ev.s = parse(e.start); ev.e2 = parse(e.end || e.start); ev.past = ev.e2.getTime() <= now; ev.now = ev.s.getTime() <= now && !ev.past; }
+      return ev;
+    })
+    .sort((a, b) => (b.allDay ? 1 : 0) - (a.allDay ? 1 : 0) || (a.s && b.s ? a.s - b.s : 0) || String(a.title).localeCompare(String(b.title)));
+}
+// The next thing that hasn't started (cancelled ones don't count).
+const nextEvent = (evs) => evs.find((e) => !e.allDay && !e.off && e.s.getTime() > Date.now());
+const SCH = { x: -27, y: 18.2, z: -29.3, w: 20, h: 8 };
+const sch = ctex(1280, 512, touchy ? 1.5 : 2);
+const schScr = new THREE.Mesh(new THREE.PlaneGeometry(SCH.w, SCH.h), basic(0xffffff, { map: sch.t })); schScr.position.set(SCH.x, SCH.y, SCH.z); scene.add(schScr);
+schScr.userData.sched = true; picks.push(schScr); box(SCH.w + 0.8, SCH.h + 0.8, 0.3, frameM, SCH.x, SCH.y, SCH.z - 0.2);
+function drawSched() {
+  const { x, w, h } = sch;
+  x.fillStyle = S.bg; x.fillRect(0, 0, w, h); scan(x, w, h); x.strokeStyle = S.border; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6);
+  x.fillStyle = SCH_COL; x.font = '800 48px ' + HEAD; x.fillText('TODAY’S SCHEDULE', 44, 70);
+  const evs = todayEvents(), nx = nextEvent(evs), nowE = evs.find((e) => e.now && !e.off);
+  x.textAlign = 'right'; x.fillStyle = S.sec; x.font = '28px ' + FONT;
+  x.fillText(!cal ? '' : nowE ? 'Now: ' + fit(x, nowE.title, 520) : nx ? 'Next ' + inMin(nx.s - Date.now()) : evs.some((e) => !e.allDay) ? 'Nothing else today' : '', w - 44, 66);
+  x.textAlign = 'left'; x.fillStyle = S.line; x.fillRect(44, 92, w - 88, 2);
+  if (!cal || !evs.length) {
+    x.fillStyle = cal ? SCH_COL : S.mu; x.font = '700 40px ' + FONT; x.fillText(cal ? 'Nothing on the calendar today' : 'Loading your calendar…', 44, 170);
+    sch.t.needsUpdate = true; return;
+  }
+  let y = 112;
+  const allDay = evs.filter((e) => e.allDay), timed = evs.filter((e) => !e.allDay);
+  if (allDay.length) {   // one line of chips
+    x.fillStyle = S.mu; x.font = '22px ' + FONT; x.fillText('ALL DAY', 44, y + 30); let px = 160;
+    allDay.forEach((e) => { x.font = '600 26px ' + FONT; const s = fit(x, e.title, 360), tw = x.measureText(s).width + 44; if (px + tw > w - 44) return;
+      x.fillStyle = e.col; x.globalAlpha = 0.22; rr(x, px, y + 2, tw, 40, 20); x.fill(); x.globalAlpha = 1; dot(x, px + 18, y + 22, 7, e.col);
+      x.fillStyle = S.tx; x.fillText(s, px + 32, y + 31); px += tw + 12; });
+    y += 56;
+  }
+  const RH = 54, maxRows = Math.max(1, Math.floor((430 - y) / RH));
+  const first = timed.findIndex((e) => !e.past), from = timed.length <= maxRows ? 0 : clamp((first < 0 ? timed.length : first) - 1, 0, timed.length - maxRows);
+  timed.slice(from, from + maxRows).forEach((e) => {
+    x.globalAlpha = e.past || e.off ? 0.42 : 1;
+    if (e.now && !e.off) { x.fillStyle = SCH_COL; x.globalAlpha = 0.14; rr(x, 32, y, w - 64, RH - 6, 10); x.fill(); x.globalAlpha = 1; }
+    x.fillStyle = S.sec; x.font = '28px ' + FONT; x.fillText(hm(e.s), 44, y + 36);
+    x.fillStyle = e.col; x.fillRect(214, y + 8, 8, RH - 22);
+    x.fillStyle = S.tx; x.font = '700 32px ' + FONT; const tt = fit(x, e.title, 790); x.fillText(tt, 240, y + 37);
+    if (e.off) { x.fillStyle = S.tx; x.fillRect(240, y + 26, x.measureText(tt).width, 3); }
+    const tag = e.off ? '' : e.now ? 'NOW' : e === nx ? 'NEXT' : '';
+    if (tag) { x.textAlign = 'right'; x.fillStyle = SCH_COL; x.font = '800 30px ' + HEAD; x.fillText(tag, w - 48, y + 36); x.textAlign = 'left'; }
+    x.globalAlpha = 1; y += RH;
+  });
+  const hidden = timed.length - Math.min(timed.length, maxRows);
+  if (hidden) { x.textAlign = 'right'; x.fillStyle = S.mu; x.font = '22px ' + FONT;
+    x.fillText([from ? from + ' earlier' : '', timed.length - from - maxRows > 0 ? (timed.length - from - maxRows) + ' later' : ''].filter(Boolean).join(' · ') + ' · see the list', w - 48, 438); x.textAlign = 'left'; }
+  // The day as a bar: each event a block in its calendar's colour, and a line for now.
+  const hrs = timed.map((e) => [e.s.getHours() + e.s.getMinutes() / 60, e.e2.getHours() + e.e2.getMinutes() / 60 || 24]);
+  const h0 = Math.min(8, ...hrs.map((r) => Math.floor(r[0]))), h1 = Math.max(21, ...hrs.map((r) => Math.ceil(Math.max(r[0], r[1]))));
+  const bx = 44, bw = w - 88, by = 456, X = (hr) => bx + bw * (hr - h0) / (h1 - h0);
+  x.fillStyle = S.line; rr(x, bx, by, bw, 16, 8); x.fill();
+  timed.forEach((e, k) => { if (e.off) return; const [a, b] = hrs[k]; x.fillStyle = e.col; x.globalAlpha = e.past ? 0.4 : 0.95; x.fillRect(X(a), by, Math.max(4, X(Math.max(a, b)) - X(a) - 2), 16); });
+  x.globalAlpha = 1; x.fillStyle = S.mu; x.font = '19px ' + FONT; x.textAlign = 'center';
+  for (let hr = Math.ceil(h0 / 3) * 3; hr <= h1; hr += 3) x.fillText(hr % 12 === 0 ? (hr % 24 ? 'noon' : '12am') : (hr % 12) + (hr < 12 ? 'am' : 'pm'), X(hr), by + 44);
+  x.textAlign = 'left';
+  const n = new Date(), nh = n.getHours() + n.getMinutes() / 60;
+  if (nh >= h0 && nh <= h1) { x.fillStyle = S.tx; x.fillRect(X(nh) - 2, by - 10, 4, 36); dot(x, X(nh), by - 10, 6, S.tx); }
+  sch.t.needsUpdate = true;
+}
+function schedRow(e) {
+  const nx = e.nx, tag = e.off ? '' : e.now ? '<span class="tag">Now</span>' : nx ? '<span class="tag">Next · ' + inMin(e.s - Date.now()) + '</span>' : '';
+  return '<div class="task ev' + (e.past ? ' past' : '') + (e.off ? ' off' : '') + '"><span class="tm">' + (e.allDay ? 'All day' : hm(e.s) + '<br><span>' + hm(e.e2) + '</span>') +
+    '</span><span class="tx"><span class="ti">' + esc(e.title) + '</span>' + tag + '<br><span class="meta"><i style="background:' + e.col + '"></i>' + esc(e.calName || 'Calendar') +
+    (e.location && !/^https?:/i.test(e.location) ? ' · ' + esc(e.location) : '') + '</span></span></div>';
+}
+function showSched(keep) {
+  const top = panel.scrollTop, evs = todayEvents(), nx = nextEvent(evs);
+  let h = '<button type="button" class="p-back" data-over="1">‹ Overview</button><div class="p-title" style="color:' + SCH_COL + '">Today’s schedule</div>' +
+    '<div class="p-sub">' + wd(new Date()) + '</div>';
+  if (!cal) h += '<div class="p-sub">Loading your calendar…</div>';
+  else if (!evs.length) h += '<div class="clear">Nothing on the calendar today.</div>';
+  else evs.forEach((e) => { h += schedRow({ ...e, nx: e === nx }); });
+  if (cal) h += '<div class="p-note">From your calendars (' + esc(Object.values(cal.calendars).join(', ')) + '), the same ones Rundown shows. Updated every hour.</div>';
+  panelBody.innerHTML = h;
+  panel.scrollTop = keep ? top : 0;
+}
+function goSched() {
+  setWalk(false); exitBig(); focusSys = null; cur = 8; showSched(); unfold(); dropHint();
+  const vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
+  if (narrow()) {   // the list covers the bottom: frame the screen in the top half
+    const d = Math.max((SCH.w * 1.08 / 2) / Math.tan(hf), (SCH.h * 2.8 / 2) / Math.tan(vf));
+    flyTo(V(SCH.x, SCH.y - SCH.h * 0.8, SCH.z + d), V(SCH.x, SCH.y - SCH.h * 0.8, SCH.z)); return;
+  }
+  const d = Math.max((SCH.w * 1.5 / 2) / Math.tan(hf), (SCH.h * 1.2 / 2) / Math.tan(vf)), sx = d * Math.tan(hf) * 0.27;
+  flyTo(V(SCH.x + sx, SCH.y, SCH.z + d), V(SCH.x + sx, SCH.y, SCH.z));
+}
+
 /* ---------- putting the reminders in the room ---------- */
 let shownSig = '';
 function visibleTasks() {
@@ -827,11 +942,11 @@ function setTasks(list) {
   });
   bigHover = null;
   redrawAll();
-  if (!bigFocus) { if (cur >= 0 && cur < 7) showStation(cur); else showOverview(); }
+  if (!bigFocus) { if (cur >= 0 && cur < 7) showStation(cur); else if (cur === 8) showSched(true); else showOverview(); }
 }
 function redrawAll() {
   BK.slice(0, 6).forEach((b) => { drawScreen(b); b.cards.forEach((m) => drawCard(m.userData.tx, m.userData.task, b.col)); });
-  sats.forEach((o) => drawSat(o.tx, o.t)); systems.forEach(drawSys); drawPlaque(); drawMarks(); drawBig(clock.elapsedTime);
+  sats.forEach((o) => drawSat(o.tx, o.t)); systems.forEach(drawSys); drawPlaque(); drawMarks(); drawBig(clock.elapsedTime); drawSched();
 }
 
 /* =====================================================================================================
@@ -876,10 +991,17 @@ $('bTheme').onclick = () => { store.set('theme', isDay ? 'dark' : 'light'); them
    The side panel
    ===================================================================================================== */
 let frozen = false, spread = 0;
+function schedButton() {   // the first row of the overview: today's calendar
+  const evs = todayEvents(), nx = nextEvent(evs), nowE = evs.find((e) => e.now && !e.off), live = evs.filter((e) => !e.off).length;
+  const sub = !cal ? 'Loading your calendar…' : nowE ? 'Now: ' + esc(nowE.title) : nx ? 'Next: ' + esc(nx.title) + ' at ' + hm(nx.s) : live ? 'Nothing else today' : 'Nothing on the calendar';
+  return '<button type="button" class="st sched" data-sched="1"><span class="sw" style="background:' + SCH_COL + '"></span><span class="tx">Today’s schedule<br><span class="rg">' + sub +
+    '</span></span><span class="n">' + (cal ? live : '') + '</span></button>';
+}
 function showOverview() {
   const od = BK[0].t.length, td = BK[1].t.length;
   panelBody.innerHTML = '<div class="p-title">Mission overview</div><div class="p-sub">' +
     (data ? tasks.length + ' to do. ' + od + ' overdue, ' + td + ' due today.' : syncKey() ? 'Loading your reminders…' : 'Add your access key in Settings to load your reminders.') + '</div>' +
+    schedButton() +
     BK.map((b, i) => '<button type="button" class="st" data-st="' + i + '"><span class="sw" style="background:' + b.col + '"></span><span class="tx">' + b.l +
       ' <span class="rg">· ' + b.c + '</span><br><span class="rg">' + RANGE[b.k] + '</span></span><span class="n">' + b.t.length + '</span></button>').join('');
 }
@@ -918,6 +1040,7 @@ panel.addEventListener('click', (e) => {
   if (gs) { zoomSys(gs.dataset.sys); gs.classList.remove('hit'); void gs.offsetWidth; gs.classList.add('hit'); return; }
   if (e.target.closest('#bFreeze')) { frozen = !frozen; e.target.closest('#bFreeze').textContent = frozen ? 'Unfreeze' : 'Freeze'; return; }
   if (d) { markDone(d.dataset.done); return; }
+  if (e.target.closest('[data-sched]')) { goSched(); return; }
   if (a) goStation(+a.dataset.st);
   if (o) { if (walk) { cur = -1; showOverview(); } else goHome(); }
 });
@@ -957,8 +1080,8 @@ let fly = null, watch = false, cur = -1;
 function flyTo(p, t) { fly = { p, t }; watch = false; }
 let walk = false, yaw = 0, pitch = 0, bobT = 0; const keys = {}, touch = {}; const EYE = 5.4;
 const walkHint = $('walkHint'), cross = $('cross'), padEl = $('pad'), hint = $('hint'), bWalk = $('bWalk'), bigBack = $('bigBack');
-hint.textContent = touchy ? 'Drag to look around, pinch to zoom. Tap a console, the big screen, or Deep space out the window.'
-  : 'Drag to look around. Scroll to zoom. Click a console, the big screen, or Deep space out the window. Enter to walk.';
+hint.textContent = touchy ? 'Drag to look around, pinch to zoom. Tap a console, the big screen, your schedule, or Deep space out the window.'
+  : 'Drag to look around. Scroll to zoom. Click a console, the big screen, your schedule, or Deep space out the window. Enter to walk.';
 walkHint.textContent = touchy ? 'Use the arrows to walk · drag to look' : 'W A S D or arrows to move · drag to look · Shift to run · Esc to stop';
 let hintGone = false;
 function dropHint() { if (!hintGone) { hintGone = true; hint.style.opacity = 0; } }
@@ -997,6 +1120,7 @@ bWalk.onclick = () => setWalk(!walk);
 function goStation(i, focusId, focusList) {
   if (i !== 6) focusSys = null;
   if (i === 7) { goBig(); return; }
+  if (i === 8) { goSched(); return; }
   exitBig(); cur = i; showStation(i); unfold(); dropHint();
   if (focusId) {   // from the big screen: point out that one reminder in the list
     const b = [...panelBody.querySelectorAll('[data-done]')].find((x) => x.dataset.done === focusId), r = b && b.closest('.task');
@@ -1034,7 +1158,7 @@ function deepView() {   // out past the window (stays outside it); further back 
 }
 function goHome() { setWalk(false); exitBig(); cur = -1; focusSys = null; const h = homeView(); flyTo(h.p, h.t); showOverview(); }
 $('bOver').onclick = goHome;
-$('bNext').onclick = () => { setWalk(false); goStation((cur + 1) % 8); };
+$('bNext').onclick = () => { setWalk(false); goStation((cur + 1) % 9); };
 $('bWin').onclick = () => { setWalk(false); exitBig(); cur = -1; flyTo(V(0, 9, -24), V(0, 36, -220)); showOverview(); };
 let touched = false;
 // A press starts the camera controls too, so leaving the big screen waits for a real drag or zoom (a click on it opens things).
@@ -1095,6 +1219,7 @@ cvs.addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > (touchy ? 10 : 5)) return;
   const h = hit(e, cardMeshes.concat(picks)); if (!h) return;
   if (h.object.userData.big) { if (bigFocus && h.uv) { const r = bigRegion(h.uv); if (r && r.kind === 'msg') pickMsg(); else if (r) goStation(r.i, r.id); } else goBig(); return; }
+  if (h.object.userData.sched) { goSched(); return; }
   const u = h.object.userData; goStation(u.bi, u.task && u.task.id, u.list);
 });
 function showTip(e, html) { tip.innerHTML = html; tip.style.left = Math.min(e.clientX + 14, W - 270) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; tip.style.opacity = 1; }
@@ -1105,7 +1230,8 @@ cvs.addEventListener('pointermove', (e) => {
     last = [e.clientX, e.clientY]; return;
   }
   if (e.pointerType === 'touch') return;
-  const h = hit(e, cardMeshes.concat([bigScr])); bigHover = null;
+  const h = hit(e, cardMeshes.concat([bigScr, schScr])); bigHover = null;
+  if (h && h.object.userData.sched) { showTip(e, '<b>Today’s schedule</b><br><span class="s">Click to see the whole day</span>'); wrap.style.cursor = 'pointer'; return; }
   if (h && h.object.userData.big) {
     if (bigFocus && h.uv) { const r = bigRegion(h.uv); bigHover = r; if (r) { showTip(e, esc(r.text)); wrap.style.cursor = 'pointer'; } else { tip.style.opacity = 0; wrap.style.cursor = 'grab'; } }
     else { showTip(e, '<b>Mission control</b><br><span class="s">Click to focus on the big screen</span>'); wrap.style.cursor = 'pointer'; }
@@ -1122,7 +1248,7 @@ cvs.addEventListener('pointerleave', () => { tip.style.opacity = 0; bigHover = n
    Animation
    ===================================================================================================== */
 const clock = new THREE.Clock();
-let lastBig = 0, lastDay = day0().getTime(); const tmpV = new THREE.Vector3();
+let lastSch = 0, lastBig = 0, lastDay = day0().getTime(); const tmpV = new THREE.Vector3();
 function loop() {
   const dt = Math.min(clock.getDelta(), 0.05), T = clock.elapsedTime;
   BK[0].strip.opacity = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(T * 2.2)); beaconM.opacity = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(T * 2.4));
@@ -1176,6 +1302,10 @@ function loop() {
   if (T - lastBig > 0.1) {
     if (msg.next && Date.now() > msg.next) pickMsg();   // a new line every 20 minutes
     drawBig(T); lastBig = T;
+    if (T - lastSch > 20) {   // the schedule moves on with the clock
+      lastSch = T; drawSched();
+      if (cur === 8 && !bigFocus && !walk) showSched(true); else if (cur === -1 && !bigFocus) { const sb = panelBody.querySelector('[data-sched]'); if (sb) sb.outerHTML = schedButton(); }
+    }
     if (innerWidth && (innerWidth !== W || innerHeight !== H)) onResize();   // a missed resize (opened in the background)
     const d0 = day0().getTime(); if (d0 !== lastDay) { lastDay = d0; refresh(); }   // past midnight: reminders move along a station
   }
@@ -1262,7 +1392,9 @@ drawSync();
 pull();
 setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 60000);
 setInterval(drawSync, 30000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+loadCal();
+setInterval(() => { if (document.visibilityState === 'visible') loadCal(); }, 10 * 60000);   // Rundown refreshes it hourly
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pull(); if (!cal || Date.now() - cal.at > 10 * 60000) loadCal(); } });
 addEventListener('online', pull);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redrawAll());
 if (narrow()) panel.classList.add('folded');
